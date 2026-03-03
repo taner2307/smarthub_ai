@@ -3,9 +3,12 @@ package com.taner23.smarthub_ai.controller;
 import com.taner23.smarthub_ai.service.KnowledgeService;
 import com.taner23.smarthub_ai.service.SmartHubAssistantService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import reactor.core.publisher.Flux;
 
 @RestController
 @RequestMapping("/api/v1/assistant")
@@ -21,9 +24,9 @@ public class AssistantController {
         return "PDF hafızaya alındı!";
     }
 
-    @GetMapping("/ask")
-    public String ask(@RequestParam String query) {
-        return smartHubAssistantService.askFromPdf(query);
+    @GetMapping(value = "/ask")
+    public String ask(@RequestParam String chatId, @RequestParam String query) {
+        return smartHubAssistantService.askFromPdf(chatId,query);
     }
 
 }

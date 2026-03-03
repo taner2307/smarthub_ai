@@ -2,7 +2,8 @@ package com.taner23.smarthub_ai.service;
 
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
-import org.springframework.ai.chat.memory.InMemoryChatMemory;
+import org.springframework.ai.chat.client.advisor.QuestionAnswerAdvisor;
+import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
@@ -11,36 +12,56 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.stream.Collectors;
 
+
 @Service
 public class SmartHubAssistantService {
 
     private final ChatClient chatClient;
     private final VectorStore vectorStore;
+    private final ChatMemory chatMemory;
 
-    public SmartHubAssistantService(ChatClient.Builder builder, VectorStore vectorStore) {
+
+    public SmartHubAssistantService(ChatClient.Builder builder, VectorStore vectorStore, ChatMemory chatMemory) {
         this.vectorStore = vectorStore;
+        this.chatMemory = chatMemory;
         this.chatClient = builder
-                .defaultAdvisors(new MessageChatMemoryAdvisor(new InMemoryChatMemory()))
-                .defaultSystem("Sen bir kurumsal asistansın. SADECE sana sunulan döküman içeriğine göre cevap ver. " +
-                        "Eğer dökümanda bilgi yoksa 'Bu bilgi dökümanlarımda yer almıyor' de.")
+                .defaultSystem("\"\"\n" +
+                        "    Sen SmartHub teknoloji şirketinin kurumsal asistanısın. \n" +
+                        "    Sana sunulan \"İlgili Döküman Parçaları\" ve \"Sohbet Geçmişi\" bilgilerini kullanarak soruları cevapla.\n" +
+                        "    \n" +
+                        "    KURALLAR:\n" +
+                        "    1. Eğer cevap dökümanlarda açıkça varsa, dökümana sadık kalarak cevap ver.\n" +
+                        "    2. Eğer dökümanda bilgi yoksa ama kullanıcı önceki mesajlarda bir bilgi verdiyse, o bağlamı koru.\n" +
+                        "    3. Eğer her iki yerde de bilgi yoksa, kesinlikle bilgi uydurma ve 'Bu bilgi dökümanlarımda yer almıyor' de.\n" +
+                        "    4. Cevapların profesyonel, yardımsever ve kısa olsun.\n" +
+                        "    \"\"\"")
                 .build();
     }
 
     public String askFromPdf(String chatId, String userQuery) {
-        // 1. PDF içeriklerinden en alakalı 4 tanesini getir
-        List<Document> similarDocs = vectorStore.similaritySearch(SearchRequest.query(userQuery).withTopK(4));
+        SearchRequest searchRequest = SearchRequest.builder()
+                .query(userQuery)
+                .topK(6) // Daha geniş bir alan tarayalım
+                .build();
 
-        // 2. Bulunan parçaları metin haline getir
+        List<Document> similarDocs = vectorStore.similaritySearch(searchRequest);
+
         String context = similarDocs.stream()
                 .map(Document::getContent)
                 .collect(Collectors.joining("\n---\n"));
-
-        // 3. AI'ya 'Context' (Bağlam) olarak sun
         return chatClient.prompt()
-                .advisors(a -> a.param(CHAT_MEMORY_CONVERSATION_ID_KEY,chatId))
-                .user(u -> u.text("Soru: {query}\n\nİlgili Döküman Parçaları:\n{context}")
-                        .param("query", userQuery)
-                        .param("context", context))
+                .advisors(new MessageChatMemoryAdvisor(chatMemory, chatId, 10),
+                        new QuestionAnswerAdvisor(vectorStore, SearchRequest.builder().topK(4).build()))
+                .user(u -> u.text("""
+                                Aşağıdaki döküman içeriğini ve sohbet geçmişini dikkate alarak soruyu cevapla.
+                                    
+                                DÖKÜMAN İÇERİĞİ:
+                                {context}
+                                    
+                                KULLANICI SORUSU: 
+                                {query}
+                                """).param("context", context)
+                        .param("query", userQuery))
                 .call()
                 .content();
     }
