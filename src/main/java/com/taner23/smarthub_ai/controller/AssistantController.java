@@ -1,5 +1,6 @@
 package com.taner23.smarthub_ai.controller;
 
+import com.taner23.smarthub_ai.dto.AiResponseDTO;
 import com.taner23.smarthub_ai.service.KnowledgeService;
 import com.taner23.smarthub_ai.service.SmartHubAssistantService;
 import lombok.RequiredArgsConstructor;
@@ -25,8 +26,9 @@ public class AssistantController {
     }
 
     @GetMapping(value = "/ask")
-    public String ask(@RequestParam String chatId, @RequestParam String query) {
-        return smartHubAssistantService.askFromPdf(chatId,query);
+    public ResponseEntity<AiResponseDTO> ask(@RequestParam String chatId, @RequestParam String query) {
+        AiResponseDTO responseDTO = smartHubAssistantService.askFromPdf(chatId, query);
+        return ResponseEntity.ok(responseDTO);
     }
 
 }

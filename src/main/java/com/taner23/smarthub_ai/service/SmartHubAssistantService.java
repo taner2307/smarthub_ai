@@ -1,5 +1,7 @@
 package com.taner23.smarthub_ai.service;
 
+import com.taner23.smarthub_ai.dto.AiResponseDTO;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.QuestionAnswerAdvisor;
@@ -14,6 +16,7 @@ import java.util.stream.Collectors;
 
 
 @Service
+@Slf4j
 public class SmartHubAssistantService {
 
     private final ChatClient chatClient;
@@ -38,10 +41,11 @@ public class SmartHubAssistantService {
                 .build();
     }
 
-    public String askFromPdf(String chatId, String userQuery) {
+    public AiResponseDTO askFromPdf(String chatId, String userQuery) {
         SearchRequest searchRequest = SearchRequest.builder()
                 .query(userQuery)
-                .topK(6) // Daha geniş bir alan tarayalım
+                .topK(6)
+                .similarityThreshold(0.8)
                 .build();
 
         List<Document> similarDocs = vectorStore.similaritySearch(searchRequest);
@@ -49,20 +53,33 @@ public class SmartHubAssistantService {
         String context = similarDocs.stream()
                 .map(Document::getContent)
                 .collect(Collectors.joining("\n---\n"));
-        return chatClient.prompt()
-                .advisors(new MessageChatMemoryAdvisor(chatMemory, chatId, 10),
-                        new QuestionAnswerAdvisor(vectorStore, SearchRequest.builder().topK(4).build()))
-                .user(u -> u.text("""
-                                Aşağıdaki döküman içeriğini ve sohbet geçmişini dikkate alarak soruyu cevapla.
-                                    
-                                DÖKÜMAN İÇERİĞİ:
-                                {context}
-                                    
-                                KULLANICI SORUSU: 
-                                {query}
-                                """).param("context", context)
-                        .param("query", userQuery))
-                .call()
-                .content();
+
+        List<String> sources = similarDocs.stream()
+                .map(doc -> (String) doc.getMetadata().getOrDefault("file_name", "Bilinmeyen Kaynak"))
+                .distinct()
+                .collect(Collectors.toList());
+        try {
+            log.info("ChatId: {} için AI isteği başlatıldı.", chatId);
+            String answer = chatClient.prompt()
+                    .advisors(new MessageChatMemoryAdvisor(chatMemory, chatId, 10),
+                            new QuestionAnswerAdvisor(vectorStore, SearchRequest.builder().topK(4).build()))
+                    .user(u -> u.text("""
+                                    Aşağıdaki döküman içeriğini ve sohbet geçmişini dikkate alarak soruyu cevapla.
+                                        
+                                    DÖKÜMAN İÇERİĞİ:
+                                    {context}
+                                        
+                                    KULLANICI SORUSU: 
+                                    {query}
+                                    """).param("context", context)
+                            .param("query", userQuery))
+                    .call()
+                    .content();
+            return new AiResponseDTO(answer, sources);
+        }catch (Exception e) {
+            log.error("AI servisi çağrılırken hata oluştu: ", e);
+            throw e;
+        }
     }
+
 }

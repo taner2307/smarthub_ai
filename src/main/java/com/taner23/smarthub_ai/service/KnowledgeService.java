@@ -10,6 +10,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -21,12 +22,19 @@ public class KnowledgeService {
     public void ingestPdf(Resource resource) {
         // 1. PDF'i oku
         TikaDocumentReader reader = new TikaDocumentReader(resource);
+        List<Document> documents = reader.get();
 
         // 2. Parçalara böl (Chunking)
         // 800 karakterlik bloklar yapıyoruz, 100 karakter birbiriyle çakışsın ki anlam kopmasın
+        List<Document> documentsWithMetadata = documents.stream()
+                .map(doc -> {
+                    // Mevcut içeriği al, üzerine dosya adını ekle
+                    doc.getMetadata().put("file_name", resource.getFilename());
+                    return doc;
+                })
+                .collect(Collectors.toList());
         TokenTextSplitter splitter = new TokenTextSplitter(800, 100, 5, 10000, true);
-        List<Document> documents = reader.get();
-        List<Document> splitDocuments = splitter.apply(documents);
+        List<Document> splitDocuments = splitter.apply(documentsWithMetadata);
 
         // 3. Vektör DB'ye (pgvector) kaydet
         log.info("PDF parçalanıyor: {} parça oluşturuldu.", splitDocuments.size());

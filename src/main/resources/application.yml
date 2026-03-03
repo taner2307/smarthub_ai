@@ -33,3 +33,9 @@ spring:
         index-type: HNSW
         dimensions: 1536
         collection-name: vector_store
+
+logging:
+  level:
+    org.springframework.ai: DEBUG
+    org.springframework.web: INFO
+    com.taner23.smarthub_ai: DEBUG
