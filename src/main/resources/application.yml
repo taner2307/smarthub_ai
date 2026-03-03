@@ -1,0 +1,35 @@
+server:
+  port: 8091
+
+spring:
+  application:
+    name: smarthub_ai
+
+  # Veritaban? Ba?lant?s?
+  datasource:
+    url: jdbc:postgresql://localhost:5432/smarthub_db
+    username: admin
+    password: password
+    driver-class-name: org.postgresql.Driver
+
+  # JPA ve Hibernate (Datasource d???nda olmal?)
+  jpa:
+    hibernate:
+      ddl-auto: update # ?lk a?amada tablolar?n olu?mas? için update daha iyidir
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  # AI Konfigürasyonu
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY}
+      chat:
+        options:
+          model: gpt-4o
+          temperature: 0.7
+    vectorstore:
+      pgvector:
+        index-type: HNSW
+        dimensions: 1536
+        collection-name: vector_store
